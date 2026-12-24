@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as C from '../lib/cube.js';
 import { STAGES, PIECES, solve, stageDone, currentStage } from '../lib/solver.js';
-import { newTurn, toTop, useKeys, useLook, useScene } from '../hooks.js';
+import { newTurn, toTop, useApp, useKeys, useLook, useScene } from '../hooks.js';
 import Pad from '../Pad.jsx';
 import Intro from './Intro.jsx';
 
@@ -30,7 +30,7 @@ function nextHint(G, T) {
 }
 function newTry({ groups, g }) {
   const G = groups[g], path = new Map();
-  learnPath(path, G.stage < 3 ? [G] : groups.slice(g).filter(x => x.stage === G.stage));
+  for (const x of G.stage < 3 ? [G] : groups.slice(g).filter(x => x.stage === G.stage)) learnPath(path, x.raw || [x]);
   return { state: G.start, hist: [], hint: 0, path };
 }
 
@@ -42,11 +42,12 @@ export default function Player({ groups: make, origin, at, real, until = 6, tryi
     s.seen = s.g || s.i ? groups[s.g].stage : null;
     return trying ? { ...s, T: newTry(s) } : s;
   });
+  const { mem, patch } = useApp(), auto = mem.auto, setAuto = x => patch(m => ({ auto: { ...m.auto, ...x } }));
   const [playing, setPlaying] = useState(false), first = useRef(false);
   const { groups, g, i, T, turn } = S, over = g >= groups.length, G = groups[Math.min(g, groups.length - 1)];
   const won = T && reached(G, T.state), state = T ? T.state : over ? S.end || stateAt(G) : stateAt(G, i);
 
-  const intro = real && !over && !T && i === 0 && S.seen !== G.stage && groups.findIndex(x => x.stage === G.stage) === g;
+  const intro = real && !playing && !over && !T && i === 0 && S.seen !== G.stage && groups.findIndex(x => x.stage === G.stage) === g;
   const m = T || over || intro ? null : G.moves[i].m;
 
   // Un geste derrière se voit mieux d'en haut
@@ -58,10 +59,11 @@ export default function Player({ groups: make, origin, at, real, until = 6, tryi
   useEffect(() => { if (over) onFinish?.(); }, [over]);
   useEffect(toTop, [g, !T]);
 
-  const next = () => setS(s => {
+  // `keepOn` : la lecture continue, donc sans s'arrêter sur la présentation de l'étape suivante
+  const next = (keepOn, ms) => setS(s => {
     const X = s.groups[s.g]; if (!X || s.T) return s;
-    const t = newTurn(X.moves[s.i].m), last = s.i + 1 >= X.moves.length;
-    return { ...s, turn: t, g: last ? s.g + 1 : s.g, i: last ? 0 : s.i + 1 };
+    const t = newTurn(X.moves[s.i].m, ms), last = s.i + 1 >= X.moves.length, to = last ? s.groups[s.g + 1] : X;
+    return { ...s, turn: t, seen: keepOn && to ? to.stage : s.seen, g: last ? s.g + 1 : s.g, i: last ? 0 : s.i + 1 };
   });
   const prev = () => setS(s => {
     if (s.T || !(s.g + s.i)) return s;
@@ -78,12 +80,26 @@ export default function Player({ groups: make, origin, at, real, until = 6, tryi
     return more.length ? { ...base, groups: more, g: 0 } : { ...base, g: s.groups.length, end: x };
   });
 
-  // Lecture automatique jusqu'à la fin de l'action en cours
+  // Lecture automatique : un geste toutes les `sec` secondes, jusqu'à la fin de l'action, de l'étape ou de tout
   useEffect(() => {
     if (!playing || over) return;
-    const t = setTimeout(() => { first.current = false; if (i + 1 >= G.moves.length) setPlaying(false); next(); }, first.current ? 900 : 1900);
+    const t = setTimeout(() => {
+      first.current = false;
+      const following = groups[g + 1], ends = i + 1 >= G.moves.length;
+      const halt = ends && (!following || auto.stop === 'action' || (auto.stop === 'etape' && following.stage !== G.stage));
+      if (halt) setPlaying(false);
+      next(!halt, Math.min(380, auto.sec * 550));
+    }, first.current ? Math.min(700, auto.sec * 1000) : auto.sec * 1000);
     return () => clearTimeout(t);
-  }, [playing, g, i]);
+  }, [playing, g, i, auto.sec, auto.stop]);
+  // L'écran ne doit pas s'éteindre pendant qu'on suit avec le cube dans les mains
+  useEffect(() => {
+    if (!playing) return;
+    let lock, gone = false;
+    navigator.wakeLock?.request('screen').then(l => { if (gone) l.release(); else lock = l; }).catch(() => {});
+    return () => { gone = true; lock?.release(); };
+  }, [playing]);
+  const play = () => { first.current = true; setPlaying(true); };
 
   useKeys(T ? { turn: won ? null : user } : over ? {} : intro ? { next: begin } : { next: () => { setPlaying(false); next(); }, prev: () => { setPlaying(false); prev(); } });
 
@@ -113,7 +129,7 @@ export default function Player({ groups: make, origin, at, real, until = 6, tryi
     </>;
   }
 
-  if (intro) return <Intro key={G.stage} stage={G.stage} groups={groups.filter(x => x.stage === G.stage)} turn={turn} begin={begin} />;
+  if (intro) return <Intro key={G.stage} stage={G.stage} groups={groups.filter(x => x.stage === G.stage)} turn={turn} begin={begin} play={() => { begin(); play(); }} />;
 
   const step = G.moves[i];
   return <>
@@ -127,12 +143,18 @@ export default function Player({ groups: make, origin, at, real, until = 6, tryi
       <span className="soft small">Geste {i + 1} sur {G.moves.length}</span>
       <strong><kbd>{step.m}</kbd>{C.SAY[step.m]}</strong><p>{step.why}</p>
     </div>
+    {playing && <div className="auto">
+      <label htmlFor="sec">Un geste toutes les <b>{auto.sec.toLocaleString('fr')} s</b></label>
+      <input id="sec" type="range" min="0.4" max="6" step="0.2" value={auto.sec} onChange={e => setAuto({ sec: +e.target.value })} />
+      <div className="row" role="group" aria-label="Quand s'arrêter"><span className="small">Pause après</span>
+        {[['action', "l'action"], ...(real ? [['etape', "l'étape"]] : []), ['fin', 'la fin']].map(([k, t]) => <button key={k} aria-pressed={auto.stop === k} onClick={() => setAuto({ stop: k })}>{t}</button>)}</div>
+    </div>}
     <div className="moves">{G.moves.map((x, k) => <button key={k} className={k < i ? 'done' : ''} aria-current={k === i ? 'step' : undefined} aria-label={`${x.m} : ${C.SAY[x.m]}`} onClick={() => jump(g, k)}>{x.m}<small>{C.signOf(x.m)}</small></button>)}</div>
     <p className="idea"><b>L'idée.</b> {G.see} {G.idea}</p>
     {G.stage !== undefined && <div className="row"><button className="text" onClick={() => { setPlaying(false); setS(s => ({ ...s, i: 0, turn: null, T: newTry(s) })); }}>Essayer sans l'aide</button></div>}
     <div className="bar">
       <button disabled={!(g + i)} onClick={() => { setPlaying(false); prev(); }}>Retour</button>
-      <button onClick={() => { first.current = true; setPlaying(!playing); }}>{playing ? 'Pause' : 'Lecture'}</button>
+      <button onClick={() => playing ? setPlaying(false) : play()}>{playing ? 'Pause' : 'Lecture'}</button>
       <button className="main" onClick={() => { setPlaying(false); next(); }}>C'est fait</button>
     </div>
   </>;

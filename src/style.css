@@ -71,6 +71,14 @@ kbd { font: inherit; background: var(--accent); color: var(--on); border-radius:
 .swatch { display: flex; flex: none; border-radius: 7px; background: #1b1230; padding: 3px; gap: 3px; }
 .swatch i { width: 20px; height: 20px; border-radius: 5px; }
 
+/* Lecture automatique */
+.auto { background: var(--fill); border-radius: 16px; padding: 12px 16px; margin: 4px auto 12px; }
+.auto label { display: block; font-size: 15px; }
+.auto input { width: 100%; height: 36px; margin: 0; accent-color: var(--accent); }
+.auto .row { gap: 6px; }
+.auto button { min-height: 44px; padding: 4px 12px; font-size: 15px; background: var(--panel); }
+.auto [aria-pressed=true] { background: var(--accent); color: var(--on); }
+
 /* Saisie */
 .faces { display: flex; gap: 6px; margin-bottom: 12px; }
 .faces button { flex: 1; min-height: 44px; padding: 0; border-radius: 11px; display: grid; place-items: center; }

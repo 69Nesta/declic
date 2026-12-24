@@ -16,6 +16,7 @@ export const STAGES = [
 const SIDES = ['F', 'L', 'B', 'R']; // ordre suivi par une pièce du haut quand on fait U
 const TURN = ['', '', '2', "'"];
 const nm = c => COLOR[c].name;
+const the = n => (n === 'orange' ? "l'" : 'le ') + n, cap = t => t[0].toUpperCase() + t.slice(1);
 const home = solved();
 const colorsOf = slots => slots.map(s => s.map(i => home[i]));
 const E = colorsOf(EDGES), C = colorsOf(CORNERS);
@@ -74,7 +75,7 @@ function crossEdge(state, c) {
     const [w, o] = g.at();
     if (w === 'U') {
       g.spin('U', o, 'F', `On amène l'arête au-dessus du centre ${name}. Tourner le haut ne touche pas la croix du bas.`);
-      g.do('F2', `Le ${name} de l'arête touche le centre ${name}. Un demi-tour la fait descendre, blanc vers le bas.`);
+      g.do('F2', `${cap(the(name))} de l'arête touche le centre ${name}. Un demi-tour la fait descendre, blanc vers le bas.`);
     } else if (o === 'U') {
       if (w === 'F' || w === 'B') g.do(w === 'F' ? "U'" : 'U', 'On la met sur le côté droit, juste à côté de sa destination.');
       const left = g.at()[0] === 'L', a = left ? 'L' : "R'";
@@ -88,7 +89,7 @@ function crossEdge(state, c) {
       g.do(w, 'Un quart de tour la sort du bas et la met dans l\'étage du milieu.');
     } else if (o === 'F') {
       const m = ['F', "F'"].find(x => locate(move(g.s, x), g.piece)[0] === 'D');
-      g.do(m, `Coup de chance : le ${name} est déjà sur la face ${name}. Un quart de tour envoie le blanc directement dessous.`);
+      g.do(m, `Coup de chance : ${the(name)} est déjà sur la face ${name}. Un quart de tour envoie le blanc directement dessous.`);
     } else {
       const m = [o, o + "'"].find(x => locate(move(g.s, x), g.piece)[0] === 'U');
       const busy = pieceSolved(g.s, ['D', centerOf(g.s, o)]);
@@ -171,9 +172,10 @@ function middleEdge(state, p) {
   }
   const [a, b] = g.at(), side = a === 'U' ? p[1] : p[0], top = a === 'U' ? p[0] : p[1];
   g.hold(side, 'F', `La couleur de côté de l'arête est ${nm(side)} : on met ce centre devant.`);
-  g.spin('U', g.at()[p.indexOf(side)], 'F', `On aligne le ${nm(side)} de l'arête avec son centre.`);
+  g.spin('U', g.at()[p.indexOf(side)], 'F', `On aligne ${the(nm(side))} de l'arête avec son centre.`);
   const right = centerOf(g.s, 'R') === top;
-  g.run((right ? INSERT_R : INSERT_L).map(([m, w], i) => [m, i ? w : `Le dessus de l'arête est ${nm(top)} : elle doit aller à ${right ? 'droite' : 'gauche'}. ${w}`]));
+  g.idea += ` Le dessus de l'arête est ${nm(top)} : elle doit aller à ${right ? 'droite' : 'gauche'}.`;
+  g.run(right ? INSERT_R : INSERT_L);
   return g;
 }
 
@@ -310,17 +312,48 @@ const NEXT = [
 ];
 export const currentStage = s => { for (let i = 0; i < 7; i++) if (!stageDone(s, i)) return i; return 7; };
 
-// Liste d'actions { stage, title, see, idea, piece, start, moves:[{m, why}] } jusqu'à la fin de l'étape `until`
-export function solve(state, until = 6) {
+const quarters = m => m.endsWith('2') ? 2 : m.endsWith("'") ? 3 : 1;
+const lower = t => t[0].toLowerCase() + t.slice(1);
+const SKIP = 'Deux gestes s\'annulaient juste avant : on les saute. ';
+// Fusionne les gestes consécutifs d'une même face, y compris d'une action à la suivante (F puis F devient F2)
+function fuse(raw) {
+  const kept = [], joined = new Map(); let skipped = false;
+  raw.forEach((g, k) => g.moves.forEach(({ m, why }) => {
+    const last = kept.at(-1);
+    if (last?.m[0] !== m[0]) { kept.push({ k, m, why: skipped ? SKIP + why : why }); skipped = false; return; }
+    kept.pop();
+    const n = (quarters(last.m) + quarters(m)) % 4, across = last.k !== k;
+    if (across) joined.set(k, n > 0);
+    if (n) kept.push({ k, m: m[0] + ['', '', '2', "'"][n], why: across ? `Deux gestes en un : la fin de l'action précédente et le début de celle-ci. ${why}` : `Deux gestes en un. ${last.why} ${why}` });
+    skipped = !n;
+  }));
+  let s = raw[0]?.start;
+  return raw.map((g, k) => {
+    const moves = kept.filter(x => x.k === k).map(({ m, why }) => ({ m, why })), start = s;
+    s = moves.reduce((x, { m }) => move(x, m), s);
+    const see = !joined.has(k) ? g.see : `${joined.get(k) ? 'Le premier geste termine aussi l\'action précédente' : 'La fin de l\'action précédente et le début de celle-ci s\'annulent, on les saute'}. Sans cela, on verrait ceci : ${lower(g.see)}`;
+    // `raw` : le chemin complet, non fusionné, qui sert de base aux indices
+    return { ...g, start, moves, see, joined: joined.has(k), raw: raw.slice(Math.max(0, k - 1), k + 1) };
+  }).filter(g => g.moves.length);
+}
+
+// Liste d'actions { stage, title, see, idea, piece, start, result, moves:[{m, why}] } jusqu'à la fin de l'étape `until`.
+// `result` est le cube à la fin de l'étape, tel que l'élève doit le voir.
+export function solve(state, until = 6, merge = true) {
   const out = []; let s = state;
   for (let stage = currentStage(state); stage <= until; stage++) {
+    const first = out.length;
     for (let n = 0; !stageDone(s, stage); n++) {
       if (n > 8) throw new Error('étape ' + stage);
       const g = NEXT[stage](s);
       s = g.s;
       out.push({ stage, title: g.title, see: g.see, idea: g.idea, piece: g.piece, start: g.start, moves: g.moves });
     }
+    out.slice(first).forEach(g => { g.result = s; });
   }
-  return out;
+  return merge ? fuse(out) : out;
 }
+// Résolution en cours. Celles d'avant la fusion n'ont pas `v` : leurs positions visent la liste non fusionnée.
+export const newRun = start => ({ start, g: 0, i: 0, v: 2 });
+export const solveRun = run => solve(run.start, 6, run.v === 2);
 export { INSERT_R, FLIP, SUNE, CYCLE };

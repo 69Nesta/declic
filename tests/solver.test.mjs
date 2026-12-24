@@ -24,7 +24,7 @@ test('5000 mélanges résolus, les étapes finies restent finies', () => {
     let s = C.apply(C.solved(), C.scramble());
     assert.ok(C.validate(s).ok);
     let n = 0;
-    for (const g of S.solve(s)) {
+    for (const g of S.solve(s, 6, false)) {
       assert.deepEqual(g.start, s);
       assert.ok(g.title && g.see && g.idea && g.moves.length);
       // À l'étape 7, le bas est volontairement dérangé entre deux coins
@@ -36,6 +36,21 @@ test('5000 mélanges résolus, les étapes finies restent finies', () => {
     total += n; max = Math.max(max, n);
   }
   console.log(`moyenne ${(total / 5000).toFixed(1)} mouvements, max ${max}`);
+});
+
+test('la fusion garde la même résolution, sans deux gestes de suite sur une face', () => {
+  let before = 0, after = 0; const N = 3000, count = gs => gs.flatMap(g => g.moves).filter(x => x.m[0] !== 'y').length;
+  for (let i = 0; i < N; i++) {
+    const s0 = C.apply(C.solved(), C.scramble()), raw = S.solve(s0, 6, false), gs = S.solve(s0);
+    let s = s0, last = '';
+    for (const g of gs) {
+      assert.deepEqual(g.start, s); assert.ok(g.moves.length); assert.ok(S.stageDone(g.result, g.stage));
+      for (const { m, why } of g.moves) { assert.ok(why && C.SAY[m], m); assert.notEqual(m[0], last); last = m[0]; s = C.move(s, m); }
+    }
+    assert.ok(C.isSolved(s));
+    before += count(raw); after += count(gs);
+  }
+  console.log(`fusion : ${(before / N).toFixed(1)} → ${(after / N).toFixed(1)} gestes`);
 });
 
 test('ce que disent les explications est vrai', () => {

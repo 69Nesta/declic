@@ -24,7 +24,7 @@ function screen(hash, mem) {
 
 export default function App() {
   const canvas = useRef(), [view, setView] = useState(null);
-  const [mem, patch] = useMemory({ entry: blank(), run: null, done: {} });
+  const [mem, patch] = useMemory({ entry: blank(), run: null, done: {}, auto: { sec: 2, stop: 'fin' } });
   const [report, setReport] = useState(null); // résultat du dernier scan, montré à l'écran de saisie
   const hash = useHash();
   useEffect(() => { const v = new View(canvas.current); setView(v); return () => v.destroy(); }, []);

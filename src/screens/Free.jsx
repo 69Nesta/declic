@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { apply, inverse, isSolved, move, scramble, solved } from '../lib/cube.js';
+import { newRun } from '../lib/solver.js';
 import { go, newTurn, useApp, useKeys, useLook, useScene } from '../hooks.js';
 import Pad from '../Pad.jsx';
 
@@ -16,6 +17,6 @@ export default function Free() {
     <p className="soft small">{S.hist.length ? S.hist.slice(-24).join(' ') : 'Tourne-le comme tu veux, sans risque.'}</p>
     <Pad turn={turn} />
     <div className="row"><button disabled={!S.hist.length} onClick={undo}>Annuler</button><button onClick={() => setS({ state: apply(S.state, scramble()), hist: [], turn: null })}>Mélanger</button><button onClick={() => setS({ state: solved(), hist: [], turn: null })}>Remettre à neuf</button></div>
-    <div className="col"><button className="main" disabled={isSolved(S.state)} onClick={() => { patch({ run: { start: S.state, g: 0, i: 0 } }); go('suivre'); }}>Explique-moi la suite</button></div>
+    <div className="col"><button className="main" disabled={isSolved(S.state)} onClick={() => { patch({ run: newRun(S.state) }); go('suivre'); }}>Explique-moi la suite</button></div>
   </>;
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { COLOR, FACELETS, validate } from '../lib/cube.js';
+import { newRun } from '../lib/solver.js';
 import { go, toTop, useApp, useLook, useScene } from '../hooks.js';
 import { HOLD, ORDER, FaceTabs, base } from '../faces.jsx';
 import { blank } from '../App.jsx';
@@ -15,7 +16,7 @@ export default function Entry() {
   const paint = i => { patch(m => ({ entry: m.entry.map((c, k) => k === i ? (c === brush ? null : brush) : c) })); clean(); };
   const check = () => {
     const r = validate(e);
-    if (r.ok) { setReport(null); patch({ run: { start: e, g: 0, i: 0 } }); go('suivre'); return; }
+    if (r.ok) { setReport(null); patch({ run: newRun(e) }); go('suivre'); return; }
     setProblem(r); if (r.bad.length) setFace(FACELETS[r.bad[0]].face); toTop();
   };
   return <>

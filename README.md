@@ -10,6 +10,7 @@ Déclic s'installe sur l'écran d'accueil du téléphone et fonctionne sans conn
 
 - **Scanner** : montre les six faces à la caméra. Une face présentée de travers est redressée automatiquement. La saisie à la main reste possible.
 - **Résoudre** : chaque étape commence par une animation du but à atteindre. Ensuite, chaque geste est montré en boucle, avec sa raison : « on referme, le coin revient se coller à l'arête, ils forment une paire ».
+- **Lecture automatique** : la solution se déroule seule, à la vitesse choisie, avec une pause après chaque action, chaque étape ou seulement à la fin.
 - **Essayer sans l'aide** : cherche toi-même. L'indice donne d'abord l'idée, puis le geste si tu insistes.
 - **Apprendre** : dix leçons, de « un cube, ce sont des pièces » jusqu'aux derniers coins, avec des cas au hasard pour s'entraîner.
 - **Cube libre** : manipule un cube virtuel et demande la suite quand tu es bloqué.
@@ -20,7 +21,7 @@ Les images de la caméra sont analysées sur l'appareil. Elles ne sont ni gardé
 
 Une résolution couche par couche, en sept étapes : croix blanche, coins blancs, couche du milieu, croix jaune, puis arêtes du haut, position des coins et orientation des coins.
 
-Elle demande environ 130 gestes en moyenne. Un solveur optimal ferait bien plus court, mais personne ne pourrait suivre son raisonnement. Ici, chaque geste doit pouvoir s'expliquer.
+Elle demande environ 125 gestes en moyenne, une fois fusionnés les gestes consécutifs d'une même face. Un solveur optimal ferait bien plus court, mais personne ne pourrait suivre son raisonnement. Ici, chaque geste doit pouvoir s'expliquer.
 
 L'app suppose les couleurs standard : blanc opposé à jaune, vert à bleu, rouge à orange.
 

@@ -68,7 +68,7 @@ export default function Scan() {
   useEffect(() => { const t = setInterval(() => tick.current(), 100); return () => clearInterval(t); }, []);
 
   const pick = f => { lock.current = { ...lock.current, n: 0, cells: null }; setFace(f); };
-  const tip = !live ? 'La caméra démarre.' : live.n > 0 ? 'Ne bouge plus.' : live.sharp && !live.right ? `Je vois un centre ${COLOR[live.names[4]].name}, j'attends le ${COLOR[face].name}.` : 'Remplis le cadre avec la face. La photo se prend toute seule.';
+  const tip = !live ? 'La caméra démarre.' : live.n > 0 ? 'Ne bouge plus.' : live.sharp && !live.right ? `Je vois un centre ${COLOR[live.names[4]].name}, j'attends ${face === 'R' ? "l'" : 'le '}${COLOR[face].name}.` : 'Remplis le cadre avec la face. La photo se prend toute seule.';
   if (error) return <><h1>Pas de caméra</h1><p>{error}</p><div className="col"><button className="main" onClick={() => setRetry(retry + 1)}>Réessayer</button><a className="btn" href="#entrer">Entrer les couleurs à la main</a></div></>;
   return <>
     <FaceTabs face={face} pick={pick} full={f => !!faces[f]} />
